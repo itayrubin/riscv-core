@@ -3,12 +3,14 @@
 A 32-bit RISC-V processor written in Verilog, checked against an independent
 reference model rather than against itself.
 
-Each block is verified with [cocotb](https://www.cocotb.org/) testbenches that
-compare the RTL against a model of the same spec written in Python (and, for
-the full core, in C++). When they disagree, the test says which operation,
-which inputs, what came out and what should have.
+Each block is verified with [cocotb](https://www.cocotb.org/) testbenches, and
+the assembled core runs real programs in lockstep against a Python model of the
+same instruction set — compared after every instruction, on the program
+counter, the instruction fetched, and every register write. When they disagree,
+the failure names the step, the pc, the instruction and what each side thought
+should happen.
 
-**Status:** ALU and register file built and verified. Decoder in progress.
+**Status:** single-cycle core running and verified in lockstep. Pipelining next.
 
 ---
 
@@ -16,8 +18,9 @@ which inputs, what came out and what should have.
 
 Plenty of student CPU projects stop at "it runs a program". This one is as much
 about the verification environment as the processor: a reference model, edge
-cases chosen deliberately rather than randomly, and negative tests that check
-the design *doesn't* do things it wasn't asked to.
+cases chosen deliberately rather than randomly, negative tests that check the
+design *doesn't* do what it wasn't asked to, and an exhaustive sweep where the
+input space is small enough to allow one.
 
 That's the workflow design verification teams actually use, and it's where my
 software background does real work rather than being beside the point.
@@ -26,55 +29,89 @@ software background does real work rather than being beside the point.
 
 ## What's built
 
-### ALU — `rtl/alu.v`
+| Block | File | Verification |
+|---|---|---|
+| ALU | `rtl/alu.v` | 788 cases against a Python model |
+| Register file | `rtl/regfile.v` | 5 targeted tests, incl. read-during-write |
+| Decoder | `rtl/decoder.v` | ~700 cases across all six RV32I formats |
+| Control unit | `rtl/control.v` | exhaustive: all 2048 possible inputs |
+| Single-cycle core | `rtl/core.v` | lockstep against a Python model |
 
-32-bit arithmetic and logic unit covering the eight RV32I operations: ADD, SUB,
-AND, OR, XOR, SLL, SRL, SLT. Pure combinational logic, 3-bit operation select.
+### ALU
 
-Verified over 788 cases:
+The eight RV32I operations, pure combinational, 3-bit operation select. Tested
+over 288 edge cases and 500 random ones. The edge values are `0x80000000`,
+`0x7FFFFFFF` and `0xFFFFFFFF` — the most negative integer, the most positive,
+and minus one, which is where sign and overflow bugs live. Random stimulus
+alone would not find them: the odds of generating `0x80000000` by chance are 1
+in 4 billion, and that is exactly the value that breaks a signed comparison
+written without `$signed`.
 
-- **288 edge cases** — all eight operations across `0`, `1`, `2`, `0xFFFFFFFF`,
-  `0x80000000` and `0x7FFFFFFF`. Those last three are minus one, the most
-  negative integer and the most positive — where sign and overflow bugs live.
-- **500 random cases.**
+### Register file
 
-Random stimulus alone wouldn't be enough here: the odds of randomly producing
-`0x80000000` are 1 in 4 billion, and that's exactly the value that breaks a
-signed comparison implemented without `$signed`.
+32 registers, two combinational read ports, one synchronous write port, with
+`x0` hardwired to zero per the spec. Five tests, each aimed at one failure
+mode: wrong address decoding, a missing `x0` guard, ignoring write enable, the
+read ports miswired to one source, and read-during-write.
 
-### Register file — `rtl/regfile.v`
-
-32 registers of 32 bits, with two combinational read ports and one synchronous
-write port, so a single instruction can read both operands and write its result
-in the same cycle. Register `x0` is hardwired to zero per the spec — reads
-return zero and writes are discarded.
-
-Five tests, each aimed at a specific failure mode:
-
-| Test | What it would catch |
-|---|---|
-| `test_write_then_read` | wrong address decoding, registers aliasing, truncated data |
-| `test_x0_is_always_zero` | a missing x0 guard on the read or the write path |
-| `test_no_write_when_we_low` | ignoring write enable — a file that writes every cycle |
-| `test_both_ports` | the two read ports miswired to the same source |
-| `test_read_during_write` | unintended forwarding, or `=` used where `<=` belongs |
-
-The last one pins down a deliberate design choice. Reading and writing the same
+That last one pins down a deliberate choice. Reading and writing the same
 register in one cycle returns the **old** value, because the reads are
 continuous assignments off the register array while the write only lands at the
-clock edge. That's defined behaviour, not an accident — and it's what will
-force explicit forwarding once the core is pipelined.
+clock edge. Defined behaviour, not an accident — and it is what will force
+explicit forwarding once the core is pipelined.
+
+### Decoder
+
+Splits a 32-bit instruction into opcode, `rd`, `funct3`, `rs1`, `rs2`, `funct7`
+and a sign-extended immediate, across all six RV32I formats. The testbench
+builds instructions from their fields in Python and checks that decoding
+returns the same fields — encode and decode must be inverses, so an error in
+either direction is caught.
+
+### Control unit
+
+Turns opcode and `funct3` into the control signals that drive everything else.
+Its input space is 128 opcodes x 8 `funct3` values x 2 `funct7[5]` values, which
+is small enough to test **exhaustively** rather than by sampling — 2048 cases,
+every input the unit can ever see.
+
+One test is worth calling out. In an R-type instruction `instr[30]` separates
+`ADD` from `SUB`; in an I-type it is part of the immediate, and is simply set
+whenever the immediate is negative. An implementation that checks the bit
+without checking the opcode turns every `ADDI` with a negative immediate into a
+`SUB`.
+
+### Single-cycle core
+
+Program counter, instruction memory, the four blocks above, data memory, branch
+and jump logic, and the write-back mux — one instruction per clock.
+
+`tb/riscv_asm.py` is both a small RV32I assembler and a reference simulator.
+The test program covers arithmetic, logic, shifts, `LUI`, a store and a load, a
+taken branch and a jump, ending in a spin loop.
+
+Verification runs in three steps, and the order matters:
+
+1. the model is checked against values worked out by hand, touching no RTL —
+   otherwise model and RTL could be wrong together;
+2. the RTL is run against the model in lockstep, every cycle;
+3. the core is left running to confirm it stays in the spin loop.
 
 ---
 
-## Running the tests
+## Running it
 
 Needs Verilator 5.036 or newer, Python 3, and cocotb.
 
 ```bash
 pip install cocotb
-make                 # ALU
-make DUT=regfile     # register file
+python3 tb/riscv_asm.py    # writes program.hex
+
+make                  # ALU
+make DUT=regfile
+make DUT=decoder
+make DUT=control
+make DUT=core         # the whole processor, in lockstep
 ```
 
 The Makefile is parameterised by `DUT`, and each block builds into its own
@@ -82,35 +119,46 @@ The Makefile is parameterised by `DUT`, and each block builds into its own
 
 ---
 
-## Layout
+## Known limitations
 
-```
-rtl/        Verilog sources
-  alu.v
-  regfile.v
-tb/         cocotb testbenches
-  test_alu.py
-  test_regfile.py
-Makefile    parameterised by DUT
-NOTES.md    design decisions and a log of every bug hit along the way
-```
+Deliberate, and documented rather than hidden:
 
-[`NOTES.md`](NOTES.md) is where the reasoning lives: why the shift amount is
-masked to five bits, why `x0` is guarded in two places, what separates a latch
-from a register, and a running account of what broke and how it was tracked
-down.
+- **`SLTU` and `SRA` are missing.** The ALU's operation select was sized at 3
+  bits for the eight operations needed at the time; these two need a fourth.
+  Widening it is the first thing on the list.
+- **Loads and stores are word-aligned only** — no `LB`, `LH` or their unsigned
+  forms, which need byte lanes in the data memory.
+- **Branch comparisons bypass the ALU.** Because the ALU cannot do `SLTU`,
+  `BLTU` and `BGEU` are computed by a separate comparator in the core. A real
+  design would share that logic.
 
 ---
 
 ## Next
 
-- Instruction decoder — split a 32-bit instruction into its fields across the
-  RV32I formats.
-- Wire the blocks into a single-cycle core.
-- A C++ reference model of the instruction set, run in lockstep against the RTL
-  and compared after every instruction.
-- Pipeline it, with hazard detection and forwarding.
+- Widen the ALU to 4-bit operation select and add `SLTU`, `SRA`, `SRAI`.
+- Byte and halfword memory access.
+- A C++ reference model in place of the Python one, run against the standard
+  `riscv-tests` suite.
+- A 5-stage pipeline with hazard detection and forwarding.
 - Synthesis through OpenLane on the sky130 PDK for area and timing numbers.
+
+---
+
+## Layout
+
+```
+rtl/        Verilog sources
+tb/         cocotb testbenches, plus the assembler and reference model
+Makefile    parameterised by DUT
+NOTES.md    design decisions and a log of every bug hit along the way
+program.hex the assembled test program
+```
+
+[`NOTES.md`](NOTES.md) is where the reasoning lives: why the shift amount is
+masked to five bits, why `x0` is guarded in two places, what separates a latch
+from a register, why RISC-V scatters immediate bits across the instruction word
+— and a running account of what broke and how it was tracked down.
 
 ---
 
