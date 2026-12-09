@@ -121,22 +121,27 @@ The Makefile is parameterised by `DUT`, and each block builds into its own
 
 ## Known limitations
 
+## Known limitations
+
 Deliberate, and documented rather than hidden:
 
-- **`SLTU` and `SRA` are missing.** The ALU's operation select was sized at 3
-  bits for the eight operations needed at the time; these two need a fourth.
-  Widening it is the first thing on the list.
 - **Loads and stores are word-aligned only** — no `LB`, `LH` or their unsigned
   forms, which need byte lanes in the data memory.
-- **Branch comparisons bypass the ALU.** Because the ALU cannot do `SLTU`,
-  `BLTU` and `BGEU` are computed by a separate comparator in the core. A real
-  design would share that logic.
+- **Branch comparisons use a separate comparator** rather than the ALU. This
+  started as a workaround for the missing `SLTU`; now that the ALU has it, the
+  logic could be shared, at the cost of another mux in front of the ALU.
+- **No exceptions or CSRs** — an unimplemented opcode is silently inert rather
+  than trapping.
+
+Every RTL file sets `` `default_nettype none ``, so a mistyped signal name is a
+compile error rather than a silent new wire.
 
 ---
 
 ## Next
 
-- Widen the ALU to 4-bit operation select and add `SLTU`, `SRA`, `SRAI`.
+## Next
+
 - Byte and halfword memory access.
 - A C++ reference model in place of the Python one, run against the standard
   `riscv-tests` suite.
