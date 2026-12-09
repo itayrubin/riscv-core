@@ -79,10 +79,15 @@ PROGRAM = [
     SLTU(20, 18, 1),       # 84  x20 = 0   unsigned: 4294967295 is not < 5
     SRAI(21, 18, 4),       # 88  x21 = 0xFFFFFFFF  arithmetic: sign copied down
     SRLI(22, 18, 4),       # 92  x22 = 0x0FFFFFFF  logical: zeros shifted in
-    JAL (0,  0),           # 96  spin here forever
+    # a load whose result is used by the very next instruction: the one hazard
+    # forwarding cannot cover, because the data does not exist until after MEM
+    SW  (1,  16, 0),       # 96  mem[16] = 5
+    LW  (23, 16, 0),       # 100 x23 = 5
+    ADDI(24, 23, 1),       # 104 x24 = 6   <- load-use
+    JAL (0,  0),           # 108 spin here forever
 ]
 
-HALT_PC = 96
+HALT_PC = 108
 
 def sx(v, bits):
     return v - (1 << bits) if v & (1 << (bits - 1)) else v

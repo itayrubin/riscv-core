@@ -2,9 +2,13 @@ SIM ?= verilator
 TOPLEVEL_LANG ?= verilog
 DUT ?= alu
 
+CORE_SRCS = $(PWD)/rtl/alu.v $(PWD)/rtl/regfile.v $(PWD)/rtl/decoder.v $(PWD)/rtl/control.v
+
 ifeq ($(DUT),core)
-VERILOG_SOURCES = $(PWD)/rtl/alu.v $(PWD)/rtl/regfile.v $(PWD)/rtl/decoder.v \
-                  $(PWD)/rtl/control.v $(PWD)/rtl/core.v
+VERILOG_SOURCES = $(CORE_SRCS) $(PWD)/rtl/core.v
+EXTRA_ARGS += -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
+else ifeq ($(DUT),core_pipelined)
+VERILOG_SOURCES = $(CORE_SRCS) $(PWD)/rtl/core_pipelined.v
 EXTRA_ARGS += -Wno-UNUSEDSIGNAL -Wno-UNUSEDPARAM
 else
 VERILOG_SOURCES = $(PWD)/rtl/$(DUT).v
