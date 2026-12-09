@@ -86,16 +86,27 @@ without checking the opcode turns every `ADDI` with a negative immediate into a
 Program counter, instruction memory, the four blocks above, data memory, branch
 and jump logic, and the write-back mux — one instruction per clock.
 
-`tb/riscv_asm.py` is both a small RV32I assembler and a reference simulator.
-The test program covers arithmetic, logic, shifts, `LUI`, a store and a load, a
-taken branch and a jump, ending in a spin loop.
+Verification runs at three levels, and the order matters:
 
-Verification runs in three steps, and the order matters:
+1. **A model against hand-worked values.** 22 register values reasoned out on
+   paper, checked against the Python model, touching no RTL. Without this, a
+   model and an RTL written by the same person can be wrong together.
+2. **Two models against each other.** `model/rv32i.cpp` is an independent
+   implementation of the same spec — different language, different data
+   structures, 32-bit wraparound arithmetic instead of Python's arbitrary
+   precision. A transcription slip in either one surfaces here.
+3. **The RTL against the C++ model, in lockstep.** The model is compiled to a
+   shared library and called from the cocotb testbench through `ctypes`, one
+   step per clock, comparing pc, instruction fetched, write enable, destination
+   register and value. A mismatch names the step, the pc, the instruction, and
+   what each side expected.
 
-1. the model is checked against values worked out by hand, touching no RTL —
-   otherwise model and RTL could be wrong together;
-2. the RTL is run against the model in lockstep, every cycle;
-3. the core is left running to confirm it stays in the spin loop.
+This is the same shape as a production setup, where the reference model is
+usually bound in through DPI-C rather than ctypes.
+
+`tb/riscv_asm.py` is a small RV32I assembler and the Python model. The test
+program covers arithmetic, logic, both shift types, both comparison types,
+`LUI`, a store and a load, a taken branch and a jump, ending in a spin loop.
 
 ---
 
