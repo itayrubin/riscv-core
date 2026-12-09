@@ -30,18 +30,24 @@ def _j(imm, rd, op):
            (((imm >> 12) & 0xFF) << 12) | (rd << 7) | op
 
 # --- mnemonics ---
-ADDI = lambda rd, rs1, i: _i(i, rs1, 0b000, rd, OP_I)
+ADDI = lambda rd, rs1, i:  _i(i, rs1, 0b000, rd, OP_I)
+SLTI = lambda rd, rs1, i:  _i(i, rs1, 0b010, rd, OP_I)
+SLTIU= lambda rd, rs1, i:  _i(i, rs1, 0b011, rd, OP_I)
 SLLI = lambda rd, rs1, sh: _i(sh, rs1, 0b001, rd, OP_I)
 SRLI = lambda rd, rs1, sh: _i(sh, rs1, 0b101, rd, OP_I)
+# SRAI puts 0100000 in imm[11:5]: those bits are an opcode field, not a value
+SRAI = lambda rd, rs1, sh: _i((0b0100000 << 5) | sh, rs1, 0b101, rd, OP_I)
 ADD  = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b000, rd, OP_R)
 SUB  = lambda rd, rs1, rs2: _r(0b0100000, rs2, rs1, 0b000, rd, OP_R)
 AND_ = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b111, rd, OP_R)
 OR_  = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b110, rd, OP_R)
 XOR_ = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b100, rd, OP_R)
 SLT  = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b010, rd, OP_R)
+SLTU = lambda rd, rs1, rs2: _r(0, rs2, rs1, 0b011, rd, OP_R)
+SRA  = lambda rd, rs1, rs2: _r(0b0100000, rs2, rs1, 0b101, rd, OP_R)
 LUI  = lambda rd, up20: ((up20 & 0xFFFFF) << 12) | (rd << 7) | OP_LUI
 SW   = lambda rs2, off, rs1: _s(off, rs2, rs1, 0b010, OP_STORE)
-LW   = lambda rd, off, rs1: _i(off, rs1, 0b010, rd, OP_LOAD)
+LW   = lambda rd, off, rs1:  _i(off, rs1, 0b010, rd, OP_LOAD)
 BEQ  = lambda rs1, rs2, off: _b(off, rs2, rs1, 0b000, OP_BRANCH)
 BNE  = lambda rs1, rs2, off: _b(off, rs2, rs1, 0b001, OP_BRANCH)
 JAL  = lambda rd, off: _j(off, rd, OP_JAL)
@@ -67,10 +73,33 @@ PROGRAM = [
     JAL (15, 8),           # 64  x15 = 68, jumps over the next
     ADDI(16, 0, 77),       # 68  never runs
     ADDI(17, 0, 1),        # 72  x17 = 1
-    JAL (0,  0),           # 76  spin here forever
+    # the signed / unsigned pair, on the value where they disagree
+    ADDI(18, 0, -1),       # 76  x18 = 0xFFFFFFFF
+    SLT (19, 18, 1),       # 80  x19 = 1   signed:   -1 < 5
+    SLTU(20, 18, 1),       # 84  x20 = 0   unsigned: 4294967295 is not < 5
+    SRAI(21, 18, 4),       # 88  x21 = 0xFFFFFFFF  arithmetic: sign copied down
+    SRLI(22, 18, 4),       # 92  x22 = 0x0FFFFFFF  logical: zeros shifted in
+    JAL (0,  0),           # 96  spin here forever
 ]
 
-HALT_PC = 76
+HALT_PC = 96
+
+def sx(v, bits):
+    return v - (1 << bits) if v & (1 << (bits - 1)) else v
+
+def alu(f3, f7_5, a, b, allow_sub):
+    """allow_sub is false for I-type: there funct7[5] is just the sign of the
+    immediate. For funct3 = 101 the bit selects SRA in both formats."""
+    sh = b & 31
+    if f3 == 0b000: return ((a - b) if (f7_5 and allow_sub) else (a + b)) & MASK
+    if f3 == 0b001: return (a << sh) & MASK
+    if f3 == 0b010: return 1 if sx(a, 32) < sx(b, 32) else 0
+    if f3 == 0b011: return 1 if a < b else 0
+    if f3 == 0b100: return (a ^ b) & MASK
+    if f3 == 0b101: return ((sx(a, 32) >> sh) & MASK) if f7_5 else (a >> sh)
+    if f3 == 0b110: return (a | b) & MASK
+    if f3 == 0b111: return (a & b) & MASK
+    return (a + b) & MASK
 
 def run_reference(program, steps):
     """A plain Python model of the same machine: regs, memory, pc."""
@@ -85,20 +114,20 @@ def run_reference(program, steps):
         f3 = (instr >> 12) & 0x7
         rs1 = (instr >> 15) & 0x1F
         rs2 = (instr >> 20) & 0x1F
-        f7 = (instr >> 25) & 0x7F
+        f7_5 = (instr >> 30) & 1
         a, b = regs[rs1], regs[rs2]
         i_imm = sx((instr >> 20) & 0xFFF, 12)
         s_imm = sx((((instr >> 25) & 0x7F) << 5) | ((instr >> 7) & 0x1F), 12)
         b_imm = sx((((instr >> 31) & 1) << 12) | (((instr >> 7) & 1) << 11) |
                    (((instr >> 25) & 0x3F) << 5) | (((instr >> 8) & 0xF) << 1), 13)
-        u_imm = (instr & 0xFFFFF000)
+        u_imm = instr & 0xFFFFF000
         j_imm = sx((((instr >> 31) & 1) << 20) | (((instr >> 12) & 0xFF) << 12) |
                    (((instr >> 20) & 1) << 11) | (((instr >> 21) & 0x3FF) << 1), 21)
         wr, val, npc = False, 0, (pc + 4) & MASK
         if op == OP_R:
-            wr, val = True, alu(f3, f7, a, b)
+            wr, val = True, alu(f3, f7_5, a, b, True)
         elif op == OP_I:
-            wr, val = True, alu(f3, 0, a, i_imm & MASK)
+            wr, val = True, alu(f3, f7_5, a, i_imm & MASK, False)
         elif op == OP_LOAD:
             wr, val = True, mem.get((a + i_imm) & MASK & ~3, 0)
         elif op == OP_STORE:
@@ -122,19 +151,6 @@ def run_reference(program, steps):
             regs[rd] = val & MASK
         pc = npc
     return regs, mem, trace
-
-def sx(v, bits):
-    return v - (1 << bits) if v & (1 << (bits - 1)) else v
-
-def alu(f3, f7, a, b):
-    if f3 == 0b000: return ((a - b) if (f7 >> 5) & 1 else (a + b)) & MASK
-    if f3 == 0b001: return (a << (b & 31)) & MASK
-    if f3 == 0b010: return 1 if sx(a, 32) < sx(b, 32) else 0
-    if f3 == 0b100: return (a ^ b) & MASK
-    if f3 == 0b101: return (a >> (b & 31)) & MASK
-    if f3 == 0b110: return (a | b) & MASK
-    if f3 == 0b111: return (a & b) & MASK
-    return (a + b) & MASK
 
 if __name__ == "__main__":
     with open("program.hex", "w") as f:

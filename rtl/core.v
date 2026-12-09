@@ -1,3 +1,6 @@
+
+`default_nettype none
+
 module core #(
     parameter PROGRAM = "program.hex",
     parameter IMEM_WORDS = 256,
@@ -13,13 +16,15 @@ module core #(
 );
     localparam IMEM_AW = $clog2(IMEM_WORDS);
     localparam DMEM_AW = $clog2(DMEM_WORDS);
-    localparam OP_JALR = 7'b1100011;
+    localparam OP_JALR = 7'b1100111;
     
     // ---------------- program counter ----------------
 
     reg [31:0] pc;
     wire [31:0] pc_plus4 = pc + 32'd4;
     reg [31:0] pc_next;
+
+    // ---------------- instruction memory ----------------
 
     reg [31:0] imem [0:IMEM_WORDS-1];
     initial $readmemh(PROGRAM, imem);
@@ -41,7 +46,7 @@ module core #(
 
     wire reg_write, alu_src_a, alu_src_b, mem_read, mem_write, branch, jump;
     wire [1:0] result_src;
-    wire [2:0] alu_op;
+    wire [3:0] alu_op;
 
     control u_control (
         .opcode(opcode), .funct3(funct3), .funct7_5(funct7[5]),
@@ -127,10 +132,13 @@ module core #(
     end
 
     // ---------------- verification taps ----------------
-    assign dbg_pc        = pc;
-    assign dbg_instr     = instr;
+    assign dbg_pc = pc;
+    assign dbg_instr = instr;
     assign dbg_reg_write = reg_write && (rd != 5'd0);
-    assign dbg_rd        = rd;
-    assign dbg_result    = result;
+    assign dbg_rd = rd;
+    assign dbg_result = result;
 
 endmodule
+
+
+`default_nettype none

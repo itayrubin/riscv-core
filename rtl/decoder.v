@@ -1,3 +1,5 @@
+`default_nettype none
+
 module decoder (
 	input wire [31:0] instr,
 	output wire [6:0] opcode,
@@ -15,15 +17,15 @@ module decoder (
 	assign rs2 = instr[24:20];
 	assign funct7 = instr[31:25];
 
-	localparam OP_R      = 7'b0110011;
-    	localparam OP_I      = 7'b0010011;
-    	localparam OP_LOAD   = 7'b0000011;
-    	localparam OP_JALR   = 7'b1100111;
-    	localparam OP_STORE  = 7'b0100011;
-    	localparam OP_BRANCH = 7'b1100011;
-    	localparam OP_LUI    = 7'b0110111;
-    	localparam OP_AUIPC  = 7'b0010111;
-	localparam OP_JAL    = 7'b1101111;
+	localparam OP_R = 7'b0110011;
+    localparam OP_I = 7'b0010011;
+    localparam OP_LOAD = 7'b0000011;
+    localparam OP_JALR = 7'b1100111;
+    localparam OP_STORE = 7'b0100011;
+    localparam OP_BRANCH = 7'b1100011;
+    localparam OP_LUI = 7'b0110111;
+    localparam OP_AUIPC = 7'b0010111;
+    localparam OP_JAL = 7'b1101111;
 
 	
 	always @(*) begin
@@ -44,3 +46,5 @@ module decoder (
     end
 
 endmodule
+
+`default_nettype none

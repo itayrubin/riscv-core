@@ -1,3 +1,5 @@
+`default_nettype none
+
 module regfile (
 	input wire	clk,
 	input wire	we,
@@ -18,3 +20,4 @@ module regfile (
 	end
 endmodule
 
+`default_nettype none

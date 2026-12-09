@@ -2,7 +2,7 @@ import cocotb
 from cocotb.clock import Clock
 from cocotb.triggers import RisingEdge, Timer
 
-from riscv_asm import PROGRAM, run_reference
+from riscv_asm import PROGRAM, run_reference, HALT_PC
 
 CYCLES = 25
 SETTLE = 1
@@ -11,8 +11,15 @@ SETTLE = 1
 async def test_reference_matches_hand_worked_values(dut):
     """Check the Python model on its own, before trusting it to judge the RTL."""
     regs, mem, _ = run_reference(PROGRAM, CYCLES)
-    expect = {1: 5, 2: 7, 3: 12, 4: 2, 5: 5, 6: 7, 7: 2, 8: 20, 9: 3, 10: 1,
-              11: 0x12345000, 12: 12, 13: 0, 14: 42, 15: 68, 16: 0, 17: 1}
+    expect = {
+        1: 5, 2: 7, 3: 12, 4: 2, 5: 5, 6: 7, 7: 2, 8: 20, 9: 3, 10: 1,
+        11: 0x12345000, 12: 12, 13: 0, 14: 42, 15: 68, 16: 0, 17: 1,
+        18: 0xFFFFFFFF,   # -1
+        19: 1,            # SLT  : signed, -1 < 5
+        20: 0,            # SLTU : unsigned, 0xFFFFFFFF is not < 5
+        21: 0xFFFFFFFF,   # SRAI : arithmetic shift keeps the sign
+        22: 0x0FFFFFFF,   # SRLI : logical shift brings in zeros
+    }
     for r, v in expect.items():
         assert regs[r] == v, f"model: x{r} = {regs[r]:#x}, expected {v:#x}"
     assert mem[0] == 12, "model: the store never reached memory"
@@ -65,7 +72,7 @@ async def test_core_halts_in_the_spin_loop(dut):
     dut.rst.value = 0
     await Timer(SETTLE, unit="ns")
 
-    for _ in range(40):
+    for _ in range(45):
         await RisingEdge(dut.clk)
     await Timer(SETTLE, unit="ns")
     first = int(dut.dbg_pc.value)
@@ -75,4 +82,4 @@ async def test_core_halts_in_the_spin_loop(dut):
         await Timer(SETTLE, unit="ns")
         assert int(dut.dbg_pc.value) == first, (
             f"pc moved off the spin loop: {first} -> {int(dut.dbg_pc.value)}")
-    assert first == 76, f"expected to spin at pc=76, stuck at {first}"
+    assert first == HALT_PC, f"expected to spin at pc={HALT_PC}, stuck at {first}"
