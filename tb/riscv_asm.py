@@ -89,6 +89,13 @@ PROGRAM = [
 
 HALT_PC = 108
 
+MEM_WORDS = 256
+
+def mem_index(byte_addr):
+    """The RTL indexes memory with the low address bits only, so the model
+    wraps the same way. There is no address decoding in this design."""
+    return ((byte_addr & MASK) >> 2) & (MEM_WORDS - 1)
+
 def sx(v, bits):
     return v - (1 << bits) if v & (1 << (bits - 1)) else v
 
@@ -134,9 +141,9 @@ def run_reference(program, steps):
         elif op == OP_I:
             wr, val = True, alu(f3, f7_5, a, i_imm & MASK, False)
         elif op == OP_LOAD:
-            wr, val = True, mem.get((a + i_imm) & MASK & ~3, 0)
+            wr, val = True, mem.get(mem_index(a + i_imm), 0)
         elif op == OP_STORE:
-            mem[(a + s_imm) & MASK & ~3] = b
+            mem[mem_index(a + s_imm)] = b
         elif op == OP_BRANCH:
             taken = {0: a == b, 1: a != b, 4: sx(a, 32) < sx(b, 32),
                      5: sx(a, 32) >= sx(b, 32), 6: a < b, 7: a >= b}.get(f3, False)

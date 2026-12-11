@@ -59,6 +59,11 @@ static uint32_t alu(uint32_t f3, bool f7_5, uint32_t a, uint32_t b, bool allow_s
     }
 }
 
+// Same truncation the RTL performs: word index, low bits only.
+static inline uint32_t mem_index(uint32_t byte_addr) {
+    return (byte_addr >> 2) & (MEM_WORDS - 1u);
+}
+
 static void step(Sim &s, Step &out) {
     const uint32_t pc = s.pc;
     const uint32_t instr = (pc >> 2) < MEM_WORDS ? s.imem[pc >> 2] : 0u;
@@ -93,14 +98,15 @@ static void step(Sim &s, Step &out) {
             wr = true; val = alu(f3, f7_5, a, static_cast<uint32_t>(i_imm), false);
             break;
         case 0x03: {                                    // LW
-            const uint32_t addr = (a + static_cast<uint32_t>(i_imm)) & ~3u;
+            // The RTL indexes the memory with the low address bits and lets
+            // anything above them fall off, so the model must wrap the same
+            // way. Documented as a limitation: there is no address decoding.
             wr = true;
-            val = (addr >> 2) < MEM_WORDS ? s.dmem[addr >> 2] : 0u;
+            val = s.dmem[mem_index(a + static_cast<uint32_t>(i_imm))];
             break;
         }
         case 0x23: {                                    // SW
-            const uint32_t addr = (a + static_cast<uint32_t>(s_imm)) & ~3u;
-            if ((addr >> 2) < MEM_WORDS) s.dmem[addr >> 2] = b;
+            s.dmem[mem_index(a + static_cast<uint32_t>(s_imm))] = b;
             break;
         }
         case 0x63: {                                    // branches
@@ -165,8 +171,7 @@ void rv_step(void *h, Step *out) { step(*static_cast<Sim *>(h), *out); }
 uint32_t rv_reg(void *h, uint32_t i) { return static_cast<Sim *>(h)->regs[i & 31u]; }
 
 uint32_t rv_mem(void *h, uint32_t byte_addr) {
-    const uint32_t w = byte_addr >> 2;
-    return w < MEM_WORDS ? static_cast<Sim *>(h)->dmem[w] : 0u;
+    return static_cast<Sim *>(h)->dmem[mem_index(byte_addr)];
 }
 
 void rv_destroy(void *h) { delete static_cast<Sim *>(h); }
