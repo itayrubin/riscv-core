@@ -210,6 +210,40 @@ compile error rather than a silent new wire.
 
 ---
 
+## Synthesis
+
+Both cores synthesise cleanly with yosys. `scripts/synth.sh` runs the flow and
+keeps the reports in `synth/`.
+
+|  | single-cycle | pipelined | difference |
+|---|---|---|---|
+| flip-flops | 9,278 | 9,904 | +626 |
+| logic cells | 14,070 | 14,686 | +616 |
+| total cells | 23,348 | 24,590 | +1,242 |
+
+**No inferred latches in either core** — yosys reports zero problems. That is
+the payoff for assigning every control signal a default before the `case`.
+
+Three things the reports made visible that simulation did not:
+
+- **The data memory became 8,192 flip-flops, not a RAM block.** The read is
+  combinational, and real memory macros — on an FPGA or in silicon — need a
+  registered read. Giving the memory a registered output would map it to a
+  block RAM and remove most of the mux tree around it. It is the single
+  largest thing in the design.
+- **Roughly 256 of the pipeline's 626 extra flip-flops exist only for
+  verification.** The pc and the instruction word are carried through all four
+  pipeline registers to feed the debug taps. A production design would keep
+  the pc, which exceptions need, but not the full instruction word.
+- **Pipelining cost about 5% more cells** for a theoretical 5x throughput, and
+  the write-first register file needed for it cost 84 cells.
+
+These are generic gates, not a technology library: the numbers compare the two
+cores against each other, and say nothing about area in µm² or achievable
+clock frequency. That needs a place-and-route flow such as OpenLane.
+
+---
+
 ## Next
 
 - Byte and halfword memory access.
