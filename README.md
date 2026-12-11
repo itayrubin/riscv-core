@@ -109,6 +109,25 @@ way each pass also proved the testbench actually catches that class of bug.
 
 ---
 
+---
+## Waveforms
+
+![Load-use stall and forwarding](docs/waveform.png)
+
+`ex_mem_read_w` pulses twice in this window but `stall` only once. The first
+load writes `x12`, which the next instruction does not read, so the pipeline
+keeps going. The second load writes `x23` while the next instruction reads
+`x23`, so `stall` goes high for one cycle and `forward_a` becomes `10`, taking
+the operand from writeback instead of the register file.
+
+To reproduce:
+
+```bash
+make DUT=core_pipelined WAVES=1
+gtkwave dump.vcd wave.gtkw
+```
+---
+
 ## Verification
 
 Three levels, and the order matters:

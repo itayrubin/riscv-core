@@ -1,0 +1,39 @@
+[*]
+[*] GTKWave Analyzer v3.3.126 (w)1999-2026 BSI
+[*] Fri Dec 11 14:40:26 2026
+[*]
+[dumpfile] "/home/itayrubin/riscv-core/dump.vcd"
+[dumpfile_mtime] "Fri Dec 11 10:35:24 2026"
+[dumpfile_size] 269847
+[savefile] "/home/itayrubin/riscv-core/wave.gtkw"
+[timestart] 527200
+[size] 1000 600
+[pos] -1 -1
+*-16.245697 896200 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1 -1
+[sst_width] 297
+[signals_width] 158
+[sst_expanded] 1
+[sst_vpaned_height] 157
+@28
+core_pipelined.clk
+@24
+core_pipelined.ex_rd_w[4:0]
+core_pipelined.ex_mem_read_w
+core_pipelined.id_rs1[4:0]
+@25
+core_pipelined.id_rs2[4:0]
+@28
+core_pipelined.stall
+core_pipelined.ex_redirect
+@24
+core_pipelined.dbg_pc[31:0]
+@28
+core_pipelined.dbg_valid
+core_pipelined.forward_a[1:0]
+core_pipelined.forward_b[1:0]
+@24
+core_pipelined.dbg_result[31:0]
+core_pipelined.dbg_rd[4:0]
+core_pipelined.dbg_instr[31:0]
+[pattern_trace] 1
+[pattern_trace] 0

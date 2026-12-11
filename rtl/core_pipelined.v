@@ -56,6 +56,13 @@ module core_pipelined #(
     initial $readmemh(PROGRAM, imem);
     wire [31:0] if_instr = imem[pc[IMEM_AW+1:2]];
 
+    `ifdef TRACE
+    initial begin
+        $dumpfile("dump.vcd");
+        $dumpvars(0, core_pipelined);
+    end
+    `endif
+
     // resolved in EX, three stages too late — that is the control hazard
     wire        ex_redirect;
     wire [31:0] ex_redirect_pc;
